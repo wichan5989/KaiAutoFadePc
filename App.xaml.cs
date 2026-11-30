@@ -1,8 +1,8 @@
 namespace KaiAutoFadePc;
 public partial class App : System.Windows.Application {
  System.Threading.Mutex? instance;
- bool owns;
+ bool owns; internal static bool RecoveryMode {get;private set;}
  [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
- protected override void OnStartup(System.Windows.StartupEventArgs e){instance=new System.Threading.Mutex(true,@"Local\KaiAutoFadePc.SingleInstance",out owns);if(!owns){System.Windows.MessageBox.Show("KaiAutoFade PC is already running.");Shutdown();return;}SetThreadExecutionState(0x80000001u);base.OnStartup(e);}
+ protected override void OnStartup(System.Windows.StartupEventArgs e){instance=new System.Threading.Mutex(true,@"Local\KaiAutoFadePc.SingleInstance",out owns);if(!owns&&e.Args.Contains("--recovery")){try{owns=instance.WaitOne(TimeSpan.FromSeconds(5));}catch(System.Threading.AbandonedMutexException){owns=true;}}if(!owns){System.Windows.MessageBox.Show("KaiAutoFade PC is already running.");Shutdown();return;}RecoveryMode=e.Args.Contains("--recovery");DispatcherUnhandledException+=(_,args)=>{try{var dir=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KaiAutoFadePc");System.IO.Directory.CreateDirectory(dir);System.IO.File.AppendAllText(System.IO.Path.Combine(dir,"crash.log"),DateTime.Now+" "+args.Exception+Environment.NewLine);if(!RecoveryMode&&Environment.ProcessPath is string exe){System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,"--recovery"){UseShellExecute=false});}}catch{}Environment.Exit(1);};SetThreadExecutionState(0x80000001u);base.OnStartup(e);}
  protected override void OnExit(System.Windows.ExitEventArgs e){if(owns){SetThreadExecutionState(0x80000000u);instance?.ReleaseMutex();}instance?.Dispose();base.OnExit(e);}
 }
