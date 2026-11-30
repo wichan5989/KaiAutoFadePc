@@ -11,8 +11,30 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet publish KaiAutoFadePc.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Generate application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $b = [System.Drawing.Bitmap]::new(64,64)
+          $g = [System.Drawing.Graphics]::FromImage($b)
+          $g.Clear([System.Drawing.Color]::FromArgb(16,20,28))
+          $p = [System.Drawing.Pen]::new([System.Drawing.Color]::DeepSkyBlue,5)
+          $g.DrawLines($p,[System.Drawing.Point[]]@([System.Drawing.Point]::new(8,34),[System.Drawing.Point]::new(18,34),[System.Drawing.Point]::new(24,15),[System.Drawing.Point]::new(34,49),[System.Drawing.Point]::new(42,23),[System.Drawing.Point]::new(48,34),[System.Drawing.Point]::new(56,34)))
+          $icon = [System.Drawing.Icon]::FromHandle($b.GetHicon())
+          $stream = [System.IO.File]::Create("$pwd/KaiSoundgood.ico")
+          $icon.Save($stream)
+          $stream.Dispose(); $icon.Dispose(); $p.Dispose(); $g.Dispose(); $b.Dispose()
+      - run: dotnet publish KaiAutoFadePc.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ApplicationIcon=KaiSoundgood.ico -o publish
+      - name: Package portable EXE
+        shell: pwsh
+        run: |
+          if (!(Test-Path publish/KaiAutoFadePc.exe)) { throw "EXE missing" }
+          Compress-Archive -Path publish/* -DestinationPath KaiAutoFadePc-win-x64.zip
+          (Get-FileHash KaiAutoFadePc-win-x64.zip -Algorithm SHA256).Hash | Set-Content SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: KaiAutoFadePc-win-x64
-          path: publish/
+          path: |
+            publish/
+            KaiAutoFadePc-win-x64.zip
+            SHA256.txt
