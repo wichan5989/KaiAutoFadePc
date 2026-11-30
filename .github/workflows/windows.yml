@@ -25,12 +25,27 @@ jobs:
           $icon.Save($stream)
           $stream.Dispose(); $icon.Dispose(); $p.Dispose(); $g.Dispose(); $b.Dispose()
       - run: dotnet publish KaiAutoFadePc.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ApplicationIcon=KaiSoundgood.ico -o publish
+      - name: Verify executable metadata
+        shell: pwsh
+        run: |
+          $exe = Get-Item publish/KaiAutoFadePc.exe -ErrorAction Stop
+          if ($exe.Length -lt 1024) { throw "Invalid executable size" }
+          $stream = [System.IO.File]::OpenRead($exe.FullName)
+          try { if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw "Invalid executable header" } } finally { $stream.Dispose() }
+          $exe.VersionInfo | Format-List ProductName,ProductVersion,FileVersion
       - name: Package portable EXE
         shell: pwsh
         run: |
           if (!(Test-Path publish/KaiAutoFadePc.exe)) { throw "EXE missing" }
           Compress-Archive -Path publish/* -DestinationPath KaiAutoFadePc-win-x64.zip
           (Get-FileHash KaiAutoFadePc-win-x64.zip -Algorithm SHA256).Hash | Set-Content SHA256.txt
+      - name: Verify portable archive
+        shell: pwsh
+        run: |
+          Expand-Archive KaiAutoFadePc-win-x64.zip -DestinationPath verified-package
+          $original = (Get-FileHash publish/KaiAutoFadePc.exe).Hash
+          $extracted = (Get-FileHash verified-package/KaiAutoFadePc.exe).Hash
+          if ($original -ne $extracted) { throw "Archive EXE checksum mismatch" }
       - uses: actions/upload-artifact@v4
         with:
           name: KaiAutoFadePc-win-x64
